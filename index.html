@@ -989,11 +989,18 @@ function buildPage(pg,i){
       else{sel=null;drawAll();upd();drag={m:"box",i:i,x0:p[0],y0:p[1],x1:p[0],y1:p[1],pts:[[p[0],p[1]]]}}
     }else if(tool==="tbox"){var fs=14+size*2,o3={t:"x",id:uid(),x:Math.max(0,Math.min(p[0],W-300)),y:p[1],w:300,h:0,text:"",color:color,fs:fs};
       snap(i);fitBox(o3);pg.objs.push(o3);var ni=pg.objs.length-1;setTool("select");sel={page:i,ids:[ni]};drawAll();upd();setTimeout(function(){startEdit(i,ni)},30)}else if(tool==="er"){snap(i);drag={m:"er",i:i,last:p};erase(pg,p,i);erShow(e.clientX,e.clientY,+$("ersize").value,cv)}
-    else if(tool==="pen"||tool==="hl"){snap(i);var w=size*(e.pointerType==="pen"&&e.pressure?.4+e.pressure*1.2:1);
+    else if(tool==="pen"||tool==="hl"){if(geoPenStart(e,p,i,pg,cv))return;snap(i);var w=size*(e.pointerType==="pen"&&e.pressure?.4+e.pressure*1.2:1);
       var o={t:"s",hl:tool==="hl",color:color,w:size,p:[[p[0],p[1],tool==="hl"?size:w]]};if(stampOn&&tool==="pen")o.stamp=stampKind;else if(brushOn&&tool==="pen"){o.brush=1;o.p[0][2]=o.w*.9}pg.objs.push(o);drag={m:"pen",i:i,o:o,lt:performance.now(),lw:o.brush?o.w*.9:null};draw(i)}
-    else if(tool==="shape"){var idsS=sel&&sel.page===i?sel.ids.filter(function(ix){return pg.objs[ix]}):[];if(idsS.length&&tryHandles(i,pg,idsS,p,cv))return;sel=null;snap(i);var o2={t:"h",k:shapeKind,color:color,w:size,x1:p[0],y1:p[1],x2:p[0],y2:p[1]};if(shapeKind==="table"){o2.rows=tblR;o2.cols=tblC}pg.objs.push(o2);drag={m:"shape",i:i,o:o2}}
+    else if(tool==="shape"){var idsS=sel&&sel.page===i?sel.ids.filter(function(ix){return pg.objs[ix]}):[];if(idsS.length&&tryHandles(i,pg,idsS,p,cv))return;
+        if(idsS.length){var tolM=Math.max(10,16*W/(cv.getBoundingClientRect().width||W)),onSel=idsS.some(function(ix){var so=pg.objs[ix];return hit(so,p[0],p[1],tolM)||(so.fill&&hitIn(so,p[0],p[1]))});
+          if(onSel){drag={m:"move",i:i,ids:idsS.slice(),os:idsS.map(function(ix){return dcl(pg.objs[ix])}),sx:p[0],sy:p[1],again:false};return}} /* grab the shape you just drew by its outline to move it - no need to switch to Select */
+        sel=null;snap(i);var o2={t:"h",k:shapeKind,color:color,w:size,x1:p[0],y1:p[1],x2:p[0],y2:p[1]};if(shapeKind==="table"){o2.rows=tblR;o2.cols=tblC}pg.objs.push(o2);drag={m:"shape",i:i,o:o2}}
   };
   cv.onpointerdown=function(e){var before=drag;pdown(e);if(drag&&drag!==before){drag.pid=e.pointerId;drag.pt=e.pointerType;if(drag.m==="pen")lagStart()}};
+  cv.addEventListener("pointerrawupdate",function(e){var d=drag;if(!d||d.m!=="pen"||d.i!==i||d.pid!==e.pointerId||d.snapped)return;var o=d.o;if(!o||o.hl||o.brush||o.stamp)return;
+    if(handErase&&o.p.length<60&&((e.pointerType==="touch"&&(palmBig(e)||touchN()>=2))||(e.pointerType!=="touch"&&Math.max(e.width||0,e.height||0)>=Math.max(PALM_PX,40))))return;
+    var evs=(e.getCoalescedEvents&&e.getCoalescedEvents())||[];if(!evs.length)evs=[e];if(d.minD==null)d.minD=Math.min(1.2,1.2*W/(cv.getBoundingClientRect().width||W));
+    penPush(d,o,i,cur.pages[i],cv,evs,d.minD);var mx=d.rawTs||0;evs.forEach(function(ce){if(ce.timeStamp>mx)mx=ce.timeStamp});d.rawTs=mx});
   cv.onpointermove=function(e){
     if(!drag||drag.i!==i)return;
     if(drag.palm&&e.pointerId===drag.palm.id){ /* palm/hand moves while the pen is still in the hand: the wipe wins over writing */
@@ -1005,16 +1012,15 @@ function buildPage(pg,i){
       eevs.forEach(function(ce){var q=pt(cv,pg,ce),la=drag.last,dd=Math.hypot(q[0]-la[0],q[1]-la[1]),nn=Math.max(1,Math.ceil(dd/(er*.35)));
         for(var ss=1;ss<=nn;ss++)erase(pg,[la[0]+(q[0]-la[0])*ss/nn,la[1]+(q[1]-la[1])*ss/nn],i,er,true);drag.last=q});
       if(ERDIRTY){ERDIRTY=false;erDraw(i)}}
+    else if(drag.m==="geo"){geoMove(e);return}
     else if(drag.m==="pen"){var o=drag.o,l=o.p[o.p.length-1];
       if(handErase&&o.p.length<60&&((e.pointerType==="touch"&&(palmBig(e)||touchN()>=2))||(e.pointerType!=="touch"&&Math.max(e.width||0,e.height||0)>=Math.max(PALM_PX,40)))){var ix0=pg.objs.lastIndexOf(o);if(ix0>-1)pg.objs.splice(ix0,1);var wr0=handR(e,cv),pid0=drag.pid;drag={m:"er",i:i,last:p,r:wr0,hand:true,pid:pid0,pt:"touch"};erase(pg,p,i,wr0);erShow(e.clientX,e.clientY,wr0,cv,true);draw(i);return}
       if(drag.snapped)return;
-      var minD=Math.min(1.2,1.2*W/(cv.getBoundingClientRect().width||W));
+      var minD=drag.minD!=null?drag.minD:(drag.minD=Math.min(1.2,1.2*W/(cv.getBoundingClientRect().width||W)));
       if(Math.hypot(p[0]-l[0],p[1]-l[1])<minD)return;
       if(o.brush){var nw=performance.now(),dt=Math.max(4,nw-(drag.lt||nw)),v=Math.hypot(p[0]-l[0],p[1]-l[1])/dt,pr=(e.pointerType==="pen"&&e.pressure)?(.55+e.pressure*.9):1,tw=o.w*2*(.3+1.45/(1+v*1.7))*pr;drag.lw=drag.lw==null?tw:drag.lw*.72+tw*.28;drag.lt=nw;o.p.push([p[0],p[1],drag.lw]);erDraw(i);return}
       var evs=(e.getCoalescedEvents&&e.getCoalescedEvents())||[];if(!evs.length)evs=[e];
-      evs.forEach(function(ce){var q0=pt(cv,pg,ce),q=o.stamp?q0:stabPt(drag,q0,ce.timeStamp,minD/1.2),ll=o.p[o.p.length-1];drag.rq=q0;if(Math.hypot(q[0]-ll[0],q[1]-ll[1])<minD)return;
-        var w=o.hl?o.w:o.w*(ce.pointerType==="pen"&&ce.pressure?.4+ce.pressure*1.2:1);drag.rw=w;o.p.push([q[0],q[1],w]);
-        if(!(o.hl||o.stamp))smoothTail(els[i].ctx,o)});
+      penPush(drag,o,i,pg,cv,evs,minD);
       if(o.hl||o.stamp)erDraw(i);holdArm(drag,o,i,p)}
     else if(drag.m==="shape"){var sp2=shapeSnap(drag.o,p,e);drag.o.x2=sp2[0];drag.o.y2=sp2[1];draw(i)}
     else if(drag.m==="move"){if(!drag.sn){snap(i);drag.sn=1}
@@ -1035,6 +1041,7 @@ function buildPage(pg,i){
   };
   var up=function(e){if(!drag)return;if(e&&drag.pid!=null&&e.pointerId!==drag.pid)return;var d=drag;drag=null;d.ended=true;clearTimeout(d.ht);
     if(NEEDFIT){NEEDFIT=false;setTimeout(function(){fitPages()},60)}
+    if(d.m==="geo"){draw(d.i)}
     if(d.m==="er"){ERDIRTY=false;draw(d.i)}
     if(d.m==="pen"&&!d.o.brush&&!d.o.stamp&&!d.snapped){try{finishStroke(d)}catch(_){draw(d.i)}}
     if(d.m==="pen"&&d.o.hl){d.o.ts=Date.now();hlStart()}
@@ -1048,7 +1055,7 @@ function buildPage(pg,i){
     save();upd()};
   cv.onpointerup=up;cv.onpointercancel=up;
   sh.appendChild(ta);sh.appendChild(cv);wrap.appendChild(lab);wrap.appendChild(sh);
-  els[i]={wrap:wrap,sh:sh,cv:cv,ctx:cv.getContext("2d"),ta:ta,sc:0,off:true};return wrap}
+  els[i]={wrap:wrap,sh:sh,cv:cv,ctx:cv.getContext("2d",{desynchronized:true}),ta:ta,sc:0,off:true};return wrap}
 function dens(p,st){var r=[p[0]];for(var i=1;i<p.length;i++){var a=r[r.length-1],b=p[i],d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d>st){var n=Math.ceil(d/st);for(var k=1;k<n;k++)r.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n,a[2]+(b[2]-a[2])*k/n])}r.push(b)}return r}
 var ERS=3;
 function eraseObj(o,x,y,r){
@@ -1459,8 +1466,8 @@ document.addEventListener("pointerdown",function(e){var t=e.target;if(!colorPop.
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){try{if(cur)drawAll()}catch(e){}});
 (function(){var B=document.body;
   document.addEventListener("pointerdown",function(e){
-    if(e.target.tagName==="CANVAS"){B.classList.add("writing")}
-    else if(e.target.closest&&e.target.closest(".bar")){if(B.classList.contains("writing"))B.dataset.rv=String(Date.now());B.classList.remove("writing")}},true);
+    if(e.target.tagName==="CANVAS"){clearTimeout(window.__wt);window.__wt=setTimeout(function(){B.classList.add("writing")},160)}
+    else if(e.target.closest&&e.target.closest(".bar")){clearTimeout(window.__wt);if(B.classList.contains("writing"))B.dataset.rv=String(Date.now());B.classList.remove("writing")}},true);
 })();
 
 /* ---------- theme ---------- */
@@ -1760,6 +1767,165 @@ function openCrop(){
       if(sx<.0005&&sy<.0005&&sw>.9990&&sh>.9990)delete n.cr;else n.cr=[sx,sy,sw,sh];
       cur.pages[page].objs[ix]=n;sel={page:page,ids:[ix]};close();draw(page);save();upd();toast("Cropped")},true));
     ov.appendChild(ttl);ov.appendChild(st);ov.appendChild(info);ov.appendChild(row);document.body.appendChild(ov);place()})}
+
+/* ================= Geometry instruments: ruler, protractor, set squares, compass ================= */
+var GEO={list:[],pxcm:37.8,drag:null,svg:null,tip:null,ctl:null,pop:null};
+try{var gpx=+localStorage.getItem("insPxCm");if(gpx>5&&gpx<400)GEO.pxcm=gpx}catch(_){}
+function gRot(x,y,a){var c=Math.cos(a),s=Math.sin(a);return[x*c-y*s,x*s+y*c]}
+function gW(g,lx,ly){var r=gRot(lx,ly,g.rot);return[g.x+r[0],g.y+r[1]]}
+function gL(g,sx,sy){return gRot(sx-g.x,sy-g.y,-g.rot)}
+function gK(){return Math.max(.8,Math.min(1.7,GEO.pxcm/37.8))}
+function gFit(list,c,maxPx){for(var i=0;i<list.length;i++)if(list[i]*c<=maxPx)return list[i];return list[list.length-1]}
+function geoBuild(g){var c=GEO.pxcm,k=gK(),vw=window.innerWidth,vh=window.innerHeight;
+  if(g.kind==="ruler"){var L=gFit([30,20,15,12,10,8,6,5,4],c,vw*.9),w=L*c,h=3*c;g.L=L;g.w=w;g.h=h;g.poly="rect";g.hw=w/2;g.hh=h/2;
+    g.edges=[{a:[-w/2,-h/2],b:[w/2,-h/2],mm:true},{a:[-w/2,h/2],b:[w/2,h/2],mm:true}];g.hRot=[w/2+30*k,0];g.hDel=[-w/2-30*k,0]}
+  else if(g.kind==="protractor"){var R=gFit([6,5.5,5,4.5,4,3.5,3,2.5],c,Math.min(vw*.45,vh*.5)),r=R*c,e=.9*c;g.R=R;g.r=r;g.e=e;g.poly="proto";g.edges=[{a:[-r,0],b:[r,0],mm:false}];g.hRot=[r+30*k,e/2];g.hDel=[-r-30*k,e/2];g.center=[0,0]}
+  else if(g.kind==="sq45"||g.kind==="sq30"){var s=Math.min(gFit([12,10,9,8,7,6,5,4],c,vw*.8),(vh*.5)/c)*c,A,B,C;
+    if(g.kind==="sq45"){A=[0,0];B=[s,0];C=[0,-s]}else{A=[0,0];B=[s,0];C=[0,-s*Math.tan(Math.PI/6)]}
+    var cx=(A[0]+B[0]+C[0])/3,cy=(A[1]+B[1]+C[1])/3;A=[A[0]-cx,A[1]-cy];B=[B[0]-cx,B[1]-cy];C=[C[0]-cx,C[1]-cy];
+    g.s=s;g.V=[A,B,C];g.poly="tri";g.edges=[{a:A,b:B,mm:true},{a:A,b:C,mm:true},{a:B,b:C,mm:false}];
+    var mx=(B[0]+C[0])/2,my=(B[1]+C[1])/2,nl=Math.hypot(mx,my)||1;g.hRot=[mx+mx/nl*34*k,my+my/nl*34*k];g.hDel=[A[0]-26*k,A[1]+26*k]}
+  else if(g.kind==="compass"){if(g.r==null){g._c=c;g.r=Math.min(4*c,vw*.28);g.th=-.2;g.px=vw*.42;g.py=vh*.62;g.draw=true}}}
+function geoAdd(kind){var ex=null;GEO.list.forEach(function(g){if(g.kind===kind)ex=g});if(ex){GEO.list.splice(GEO.list.indexOf(ex),1);geoRender();return}
+  var g={id:uid(),kind:kind,x:window.innerWidth/2,y:window.innerHeight*.42,rot:0};if(kind==="compass"){g.x=g.y=0}geoBuild(g);GEO.list.push(g);geoRender()}
+function geoRebuildAll(){GEO.list.forEach(function(g){var k0={x:g.x,y:g.y,rot:g.rot};if(g.kind==="compass"){var rc=g.r/ (g._c||GEO.pxcm);g._c=GEO.pxcm;g.r=rc*GEO.pxcm}else geoBuild(g);g.x=k0.x;g.y=k0.y;g.rot=k0.rot});geoRender()}
+function gQ(g){return[g.px+g.r*Math.cos(g.th),g.py+g.r*Math.sin(g.th)]}
+function gHinge(g){var P=[g.px,g.py],Q=gQ(g),c=GEO.pxcm,Ll=Math.max(Math.min(9*c,Math.min(window.innerWidth,window.innerHeight)*.42),g.r*.75),mx=(P[0]+Q[0])/2,my=(P[1]+Q[1])/2,half=g.r/2,h=Math.sqrt(Math.max(Ll*Ll-half*half,(1.6*c)*(1.6*c))),dx=(Q[0]-P[0])/(g.r||1),dy=(Q[1]-P[1])/(g.r||1);return[mx+dy*h,my-dx*h]} /* always on the same side, so the compass turns like one rigid object */
+function gKnob(g){var H=gHinge(g),P=[g.px,g.py],Q=gQ(g),M=[(P[0]+Q[0])/2,(P[1]+Q[1])/2],vx=H[0]-M[0],vy=H[1]-M[1],l=Math.hypot(vx,vy)||1,k=gK();return[H[0]+vx/l*30*k,H[1]+vy/l*30*k]}
+function geoSvgFor(g){var c=GEO.pxcm,k=gK(),o="";
+  function ln(x1,y1,x2,y2,w,col){return'<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+col+'" stroke-width="'+w+'" stroke-linecap="round"/>'}
+  function tx(x,y,t,sz,col,an){return'<text x="'+x+'" y="'+y+'" font-size="'+sz+'" fill="'+col+'" text-anchor="'+(an||"middle")+'" font-family="system-ui,sans-serif" font-weight="600">'+t+'</text>'}
+  var hd='<g class="gh"><circle cx="'+g.hRot[0]+'" cy="'+g.hRot[1]+'" r="'+15*k+'" fill="#fff" stroke="#1b1d23" stroke-width="2"/>'+tx(g.hRot[0],g.hRot[1]+5*k,"↻",16*k,"#1b1d23")+'<circle cx="'+g.hDel[0]+'" cy="'+g.hDel[1]+'" r="'+13*k+'" fill="#fff" stroke="#1b1d23" stroke-width="2"/>'+tx(g.hDel[0],g.hDel[1]+5*k,"×",18*k,"#c62828")+'</g>';
+  if(g.kind==="ruler"){var w=g.w,h=g.h,s='<rect x="'+(-w/2)+'" y="'+(-h/2)+'" width="'+w+'" height="'+h+'" rx="'+6*k+'" fill="rgba(255,236,160,.62)" stroke="#8a6d00" stroke-width="1.6"/>',t="";
+    for(var i=0;i<=g.L*10;i++){var x=-w/2+i*c/10,len=(i%10===0?17:i%5===0?12:7)*k;t+='M'+x+' '+(-h/2)+'v'+len+'M'+x+' '+(h/2)+'v'+(-len);if(i%10===0&&i>0&&i<g.L*10)s+=tx(x,-h/2+len+13*k,String(i/10),11.5*k,"#4a3b00");}
+    s+=tx(-w/2+14*k,-h/2+34*k,"0",11.5*k,"#4a3b00")+tx(w/2-18*k,-h/2+34*k,g.L,11.5*k,"#4a3b00");
+    s+='<path d="'+t+'" stroke="#4a3b00" stroke-width="1.2" fill="none"/>'+tx(0,6*k,"cm",13*k,"#6b5800");return s+hd}
+  if(g.kind==="protractor"){var r=g.r,e=g.e,s='<path d="M'+(-r)+' 0A'+r+' '+r+' 0 0 1 '+r+' 0L'+r+' '+e+'L'+(-r)+' '+e+'Z" fill="rgba(170,225,255,.55)" stroke="#0b5a85" stroke-width="1.6"/>',t="";
+    for(var d=0;d<=180;d++){var a=d*Math.PI/180,len=(d%10===0?15:d%5===0?10:6)*k,x1=r*Math.cos(a),y1=-r*Math.sin(a),x2=(r-len)*Math.cos(a),y2=-(r-len)*Math.sin(a);t+='M'+x1+' '+y1+'L'+x2+' '+y2;
+      if(d%10===0){var ro=r-27*k,ri=r-44*k;s+=tx(ro*Math.cos(a),-ro*Math.sin(a)+4*k,d,10*k,"#0b3d5c")+tx(ri*Math.cos(a),-ri*Math.sin(a)+4*k,180-d,9*k,"#1976d2")}}
+    s+='<path d="'+t+'" stroke="#0b3d5c" stroke-width="1" fill="none"/><line x1="'+(-r)+'" y1="0" x2="'+r+'" y2="0" stroke="#0b3d5c" stroke-width="1.4"/><circle cx="0" cy="0" r="'+4*k+'" fill="none" stroke="#c62828" stroke-width="1.6"/>'+ln(-9*k,0,9*k,0,1.4,"#c62828")+ln(0,-9*k,0,9*k,1.4,"#c62828");return s+hd}
+  if(g.kind==="sq45"||g.kind==="sq30"){var V=g.V,A=V[0],B=V[1],C=V[2],s='<polygon points="'+A+' '+B+' '+C+'" fill="rgba(160,236,170,.55)" stroke="#2e7d32" stroke-width="1.8"/>',t="",la=Math.hypot(B[0]-A[0],B[1]-A[1]),lc=Math.hypot(C[0]-A[0],C[1]-A[1]);
+    for(var i=0;i<=la/c*10;i++){var x=A[0]+i*c/10,len=(i%10===0?14:i%5===0?10:6)*k;t+='M'+x+' '+A[1]+'v'+(-len)}
+    for(var j=0;j<=lc/c*10;j++){var y=A[1]-j*c/10,len2=(j%10===0?14:j%5===0?10:6)*k;t+='M'+A[0]+' '+y+'h'+len2}
+    s+='<path d="'+t+'" stroke="#1b5e20" stroke-width="1.1" fill="none"/>';
+    var a2=g.kind==="sq45"?"45°":"30°",a3=g.kind==="sq45"?"45°":"60°";
+    s+=tx(A[0]+16*k,A[1]-8*k,"90°",11*k,"#1b5e20","start")+tx(B[0]-12*k,B[1]-6*k,a2,11*k,"#1b5e20","end")+tx(C[0]+8*k,C[1]+20*k,a3,11*k,"#1b5e20","start");return s+hd}
+  return""}
+function geoCompassSvg(g){var k=gK(),P=[g.px,g.py],Q=gQ(g),H=gHinge(g),K=gKnob(g),c=GEO.pxcm;
+  function sub(a,b){return[a[0]-b[0],a[1]-b[1]]}function nrm(v){var l=Math.hypot(v[0],v[1])||1;return[v[0]/l,v[1]/l]}function add(a,b,t){return[a[0]+b[0]*t,a[1]+b[1]*t]}
+  function quad(A,B,w0,w1,fill,stroke){var u=nrm(sub(B,A)),n=[-u[1],u[0]],p1=add(A,n,w0/2),p2=add(A,n,-w0/2),p3=add(B,n,-w1/2),p4=add(B,n,w1/2);return'<polygon points="'+p1+' '+p4+' '+p3+' '+p2+'" fill="'+fill+'" stroke="'+(stroke||"none")+'" stroke-width="'+(stroke?1.2:0)+'" stroke-linejoin="round"/>'}
+  var u1=nrm(sub(P,H)),u2=nrm(sub(Q,H));
+  var defs='<defs><linearGradient id="gcM" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f3f4f6"/><stop offset=".45" stop-color="#9ca3af"/><stop offset="1" stop-color="#4b5563"/></linearGradient>'
+   +'<linearGradient id="gcS" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#cbd5e1"/><stop offset="1" stop-color="#64748b"/></linearGradient>'
+   +'<radialGradient id="gcK" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#f9fafb"/><stop offset=".55" stop-color="#9ca3af"/><stop offset="1" stop-color="#374151"/></radialGradient></defs>';
+  var s=defs+'<g style="filter:drop-shadow(0 4px 4px rgba(0,0,0,.35))">';
+  /* needle leg: steel body + sharp needle */
+  var nS=add(P,u1,-24*k);s+=quad(H,nS,11*k,7*k,"url(#gcM)","#374151")+quad(nS,P,3.4*k,.6*k,"url(#gcS)","#475569");
+  /* pencil leg: body, clamp ring, wooden pencil, ink-coloured lead */
+  var pS=add(Q,u2,-62*k),pC=add(Q,u2,-46*k),pW=add(Q,u2,-14*k);
+  s+=quad(H,pS,11*k,7*k,"url(#gcM)","#374151")+quad(pS,pC,10.5*k,10.5*k,"url(#gcS)","#374151")+quad(pC,pW,7.5*k,7.5*k,"#e6b86a","#8a5a1a")+quad(pW,Q,7.5*k,1*k,"#e6b86a","#8a5a1a");
+  var lead=add(Q,u2,-7*k);s+=quad(lead,Q,3.6*k,.9*k,color,"#111827");
+  var cl=add(pS,u2,8*k);s+=quad(add(pS,u2,2*k),add(pS,u2,5*k),12*k,12*k,"#475569")+'<circle cx="'+cl[0]+'" cy="'+cl[1]+'" r="1.6" fill="#0f172a"/>';
+  /* hinge: cylinder + screw, stem and knurled knob */
+  s+=quad(H,K,8*k,8*k,"url(#gcM)","#374151");
+  s+='<circle cx="'+H[0]+'" cy="'+H[1]+'" r="'+10*k+'" fill="url(#gcK)" stroke="#374151" stroke-width="1.5"/><line x1="'+(H[0]-6*k)+'" y1="'+H[1]+'" x2="'+(H[0]+6*k)+'" y2="'+H[1]+'" stroke="#1f2937" stroke-width="1.6"/>';
+  s+='<circle cx="'+K[0]+'" cy="'+K[1]+'" r="'+13*k+'" fill="url(#gcK)" stroke="#374151" stroke-width="1.6"/>';
+  for(var a=0;a<20;a++){var t=a/20*Math.PI*2,x1=K[0]+Math.cos(t)*9*k,y1=K[1]+Math.sin(t)*9*k,x2=K[0]+Math.cos(t)*13*k,y2=K[1]+Math.sin(t)*13*k;s+='<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="#374151" stroke-width="1.1"/>'}
+  s+='</g>';
+  /* grab rings and radius label */
+  s+='<circle cx="'+P[0]+'" cy="'+P[1]+'" r="'+17*k+'" fill="rgba(198,40,40,.08)" stroke="rgba(198,40,40,.7)" stroke-width="1.6" stroke-dasharray="4 3"/>';
+  s+='<circle cx="'+Q[0]+'" cy="'+Q[1]+'" r="'+17*k+'" fill="'+(g.draw?"rgba(255,176,32,.28)":"rgba(255,255,255,.2)")+'" stroke="'+(g.draw?"#f59e0b":"#6b7280")+'" stroke-width="1.8" stroke-dasharray="4 3"/>';
+  s+='<line x1="'+P[0]+'" y1="'+P[1]+'" x2="'+Q[0]+'" y2="'+Q[1]+'" stroke="rgba(17,24,39,.4)" stroke-width="1.2" stroke-dasharray="6 6"/>';
+  var m=[(P[0]+Q[0])/2,(P[1]+Q[1])/2];s+='<text x="'+m[0]+'" y="'+(m[1]+18*k)+'" font-size="'+13*k+'" font-weight="700" fill="#111827" text-anchor="middle" font-family="system-ui,sans-serif" stroke="#fff" stroke-width="3" paint-order="stroke">r = '+(g.r/c).toFixed(1)+' cm</text>';return s}
+function geoRender(){if(!GEO.svg)return;var s="";GEO.list.forEach(function(g){if(g.kind==="compass")s+='<g class="gcomp">'+geoCompassSvg(g)+'</g>';else s+='<g transform="translate('+g.x+' '+g.y+') rotate('+(g.rot*180/Math.PI)+')">'+geoSvgFor(g)+'</g>'});GEO.svg.innerHTML=s;geoCtl()}
+function geoInPoly(g,lx,ly){if(g.poly==="rect")return Math.abs(lx)<=g.hw&&Math.abs(ly)<=g.hh;
+  if(g.poly==="proto")return(ly>=0&&ly<=g.e&&Math.abs(lx)<=g.r)||(ly<0&&Math.hypot(lx,ly)<=g.r);
+  if(g.poly==="tri"){var V=g.V,sg=0;for(var i=0;i<3;i++){var a=V[i],b=V[(i+1)%3],cr=(b[0]-a[0])*(ly-a[1])-(b[1]-a[1])*(lx-a[0]);if(cr>0)sg|=1;else sg|=2}return sg!==3}return false}
+function geoEdges(){var out=[];GEO.list.forEach(function(g){if(g.kind==="compass")return;g.edges.forEach(function(ed){out.push({g:g,ed:ed,A:gW(g,ed.a[0],ed.a[1]),B:gW(g,ed.b[0],ed.b[1])})})});return out}
+function gSeg(P,A,B){var dx=B[0]-A[0],dy=B[1]-A[1],L2=dx*dx+dy*dy||1,t=((P[0]-A[0])*dx+(P[1]-A[1])*dy)/L2;t=Math.max(0,Math.min(1,t));var X=[A[0]+dx*t,A[1]+dy*t];return{t:t,X:X,d:Math.hypot(P[0]-X[0],P[1]-X[1])}}
+function geoNearEdge(x,y,tol){var best=null;geoEdges().forEach(function(E){var r=gSeg([x,y],E.A,E.B);if(r.d<=tol&&(!best||r.d<best.d)){best={E:E,t:r.t,d:r.d}}});return best}
+function geoProtoCenter(x,y,tol){var best=null;GEO.list.forEach(function(g){if(g.kind!=="protractor")return;var C=gW(g,0,0),d=Math.hypot(x-C[0],y-C[1]);if(d<=tol&&(!best||d<best.d))best={g:g,C:C,d:d}});return best}
+function geoPick(x,y,ptype){for(var i=GEO.list.length-1;i>=0;i--){var g=GEO.list[i];
+    if(g.kind==="compass"){var Q=gQ(g),Kn=gKnob(g);if(Math.hypot(x-Kn[0],y-Kn[1])<=28)return{g:g,part:"knob"};if(Math.hypot(x-Q[0],y-Q[1])<=26)return{g:g,part:"pencil"};if(Math.hypot(x-g.px,y-g.py)<=26)return{g:g,part:"pivot"};continue}
+    var l=gL(g,x,y);if(Math.hypot(l[0]-g.hRot[0],l[1]-g.hRot[1])<=24)return{g:g,part:"rot"};if(Math.hypot(l[0]-g.hDel[0],l[1]-g.hDel[1])<=22)return{g:g,part:"del"};
+    if(geoInPoly(g,l[0],l[1]))return{g:g,part:"body"}}return null}
+function geoTip(x,y,t){if(!GEO.tip){GEO.tip=document.createElement("div");GEO.tip.style.cssText="position:fixed;z-index:70;pointer-events:none;background:rgba(15,18,24,.9);color:#fff;font:700 15px system-ui,sans-serif;padding:5px 10px;border-radius:10px;white-space:nowrap";document.body.appendChild(GEO.tip)}
+  if(t==null){GEO.tip.style.display="none";return}GEO.tip.textContent=t;GEO.tip.style.display="block";GEO.tip.style.left=Math.min(innerWidth-120,Math.max(6,x+18))+"px";GEO.tip.style.top=Math.max(6,y-46)+"px"}
+function geoPageAt(x,y){for(var j=0;j<els.length;j++){var e=els[j];if(!e||e.off)continue;var r=e.cv.getBoundingClientRect();if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom)return j}return typeof curPage==="function"?curPage():0}
+function geoStroke(i,pts,hl){var pg=cur.pages[i],cv=els[i].cv,r=cv.getBoundingClientRect(),size=+$("size").value,sc=W/r.width,o={t:"s",hl:!!hl,color:color,w:size,p:pts.map(function(q){return[(q[0]-r.left)*sc,(q[1]-r.top)*pg.h/r.height,size]})};pg.objs.push(o);return o}
+function geoRedrawStroke(i,o,pts){var pg=cur.pages[i],r=els[i].cv.getBoundingClientRect(),sc=W/r.width,size=o.w;o.p=pts.map(function(q){return[(q[0]-r.left)*sc,(q[1]-r.top)*pg.h/r.height,size]})}
+/* pen/mouse/finger started near an instrument edge (or the protractor centre): draw an exactly straight line / exact-angle ray */
+function geoPenStart(e,p,i,pg,cv){if(!GEO.list.length)return false;var x=e.clientX,y=e.clientY,tol=Math.max(14,16),pc=geoProtoCenter(x,y,tol+4),hl=(tool==="hl");
+  if(pc){snap(i);var o=geoStroke(i,[pc.C,pc.C],hl);drag={m:"geo",i:i,o:o,mode:"ray",g:pc.g,C:pc.C,hl:hl};draw(i);return true}
+  var ne=geoNearEdge(x,y,tol);if(!ne)return false;
+  var E=ne.E,A=E.A,B=E.B,L=Math.hypot(B[0]-A[0],B[1]-A[1]),mm=GEO.pxcm/10,t=ne.t,d=t*L;if(E.ed.mm){d=Math.round(d/mm)*mm}d=Math.max(0,Math.min(L,d));
+  var S=[A[0]+(B[0]-A[0])*d/L,A[1]+(B[1]-A[1])*d/L];snap(i);var o2=geoStroke(i,[S,S],hl);drag={m:"geo",i:i,o:o2,mode:"edge",A:A,B:B,L:L,mm:E.ed.mm,S:S,hl:hl};draw(i);return true}
+function geoMove(e){var d=drag;if(!d||d.m!=="geo")return;var i=d.i,P=[e.clientX,e.clientY],mm=GEO.pxcm/10,E2,tip;
+  if(d.mode==="edge"){var dx=(d.B[0]-d.A[0])/d.L,dy=(d.B[1]-d.A[1])/d.L,t=(P[0]-d.A[0])*dx+(P[1]-d.A[1])*dy;if(d.mm)t=Math.round(t/mm)*mm;t=Math.max(0,Math.min(d.L,t));E2=[d.A[0]+dx*t,d.A[1]+dy*t];
+    tip=(Math.hypot(E2[0]-d.S[0],E2[1]-d.S[1])/GEO.pxcm).toFixed(1)+" cm";geoRedrawStroke(i,d.o,[d.S,E2])}
+  else{var g=d.g,v=[P[0]-d.C[0],P[1]-d.C[1]],lv=gRot(v[0],v[1],-g.rot),al=Math.atan2(-lv[1],lv[0]),deg=Math.round(al*180/Math.PI),len=Math.hypot(v[0],v[1]);len=Math.max(0,Math.round(len/mm)*mm);
+    var ar=deg*Math.PI/180,le=gRot(len*Math.cos(ar),-len*Math.sin(ar),g.rot);E2=[d.C[0]+le[0],d.C[1]+le[1]];tip="∠ "+((deg%360+360)%360)+"°   ·   "+(len/GEO.pxcm).toFixed(1)+" cm";geoRedrawStroke(i,d.o,[d.C,E2])}
+  geoTip(P[0],P[1],tip);erDraw(i)}
+/* compass numeric panel */
+function geoCtl(){var cg=null;GEO.list.forEach(function(g){if(g.kind==="compass")cg=g});
+  if(!cg){if(GEO.ctl)GEO.ctl.style.display="none";return}
+  if(!GEO.ctl){var d=document.createElement("div");d.id="geoCtl";d.style.cssText="position:fixed;z-index:60;top:calc(env(safe-area-inset-top) + 54px);left:50%;transform:translateX(-50%);width:max-content;display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center;background:rgba(20,24,32,.88);color:#fff;font:600 13px system-ui,sans-serif;padding:6px 8px;border-radius:12px;max-width:calc(100vw - 16px);box-shadow:0 4px 14px rgba(0,0,0,.3)";
+    d.innerHTML='<span>r</span><input id="gcR" type="number" min="0.5" max="40" step="0.1" inputmode="decimal" style="width:54px;padding:4px 4px;border-radius:8px;border:1px solid #4b5563;background:#111827;color:#fff;font:inherit;text-align:center"><button id="gcM" type="button">−</button><span>cm</span><button id="gcP" type="button">+</button><button id="gcD" type="button"></button><button id="gcF" type="button" title="Full circle">◯</button><button id="gcX" type="button" title="Remove compass">✕</button>';
+    document.body.appendChild(d);GEO.ctl=d;
+    d.querySelectorAll("button").forEach(function(b){b.style.cssText="font:inherit;padding:5px 10px;min-width:34px;border-radius:9px;border:0;background:#2c2f37;color:#fff;cursor:pointer"});
+    function cg0(){var c=null;GEO.list.forEach(function(g){if(g.kind==="compass")c=g});return c}
+    d.querySelector("#gcR").addEventListener("input",function(){var g=cg0(),v=parseFloat(this.value);if(g&&v>0){g.r=Math.min(40,v)*GEO.pxcm;geoRender()}});
+    d.querySelector("#gcM").onclick=function(){var g=cg0();if(g){g.r=Math.max(.5*GEO.pxcm,g.r-.5*GEO.pxcm);geoRender()}};d.querySelector("#gcP").onclick=function(){var g=cg0();if(g){g.r=Math.min(40*GEO.pxcm,g.r+.5*GEO.pxcm);geoRender()}};
+    d.querySelector("#gcD").onclick=function(){var g=cg0();if(!g)return;g.draw=!g.draw;geoRender()};
+    d.querySelector("#gcF").onclick=function(){var g=cg0();if(!g||!cur)return;var i=geoPageAt(g.px,g.py),pts=[];for(var a=0;a<=360;a+=1){var t=a*Math.PI/180;pts.push([g.px+g.r*Math.cos(t),g.py+g.r*Math.sin(t)])}snap(i);geoStroke(i,pts,false);draw(i);save();upd()};
+    d.querySelector("#gcX").onclick=function(){GEO.list=GEO.list.filter(function(g){return g.kind!=="compass"});geoRender()}}
+  GEO.ctl.style.display="flex";var inp=GEO.ctl.querySelector("#gcR");if(document.activeElement!==inp)inp.value=(cg.r/GEO.pxcm).toFixed(1);
+  var db=GEO.ctl.querySelector("#gcD");db.textContent=cg.draw?"✏️ Draw":"✏️ Move";db.title=cg.draw?"Pencil down: turning the compass draws":"Pencil up: legs move without drawing";db.style.background=cg.draw?"#d4ff3a":"#2c2f37";db.style.color=cg.draw?"#101114":"#fff"}
+/* dragging instruments (finger/mouse); the stylus passes through to draw along edges */
+document.addEventListener("pointerdown",function(e){if(!GEO.list.length)return;if(e.target&&e.target.closest&&e.target.closest(".bar,#geoPop,#geoCtl,#ctx,#shapePop,#dtools,#morePop,#pnav,#thList,aside,button,input,select,textarea,label,a"))return;
+  var h=geoPick(e.clientX,e.clientY,e.pointerType);if(!h)return;
+  var pencilTool=(tool==="pen"||tool==="hl");
+  if(h.part==="body"){if(e.pointerType==="pen")return;if(pencilTool&&e.pointerType==="mouse"){var ne=geoNearEdge(e.clientX,e.clientY,14);if(ne||geoProtoCenter(e.clientX,e.clientY,18))return}}
+  e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
+  var g=h.g;if(h.part==="del"){GEO.list.splice(GEO.list.indexOf(g),1);geoRender();return}
+  var k=GEO.list.indexOf(g);GEO.list.splice(k,1);GEO.list.push(g);
+  GEO.drag={part:h.part,g:g,id:e.pointerId,x:e.clientX,y:e.clientY,gx:g.x,gy:g.y,rot:g.rot,a0:Math.atan2(e.clientY-g.y,e.clientX-g.x),px:g.px,py:g.py,pr:g.r,th:g.th,cur:null};
+  if((h.part==="pencil"||h.part==="knob")&&g.draw){var i=geoPageAt(g.px,g.py);GEO.drag.i=i;GEO.drag.prevTh=g.th;snap(i);var Q=gQ(g);GEO.drag.pts=[Q];GEO.drag.o=geoStroke(i,[Q,Q],false)}
+  if(h.part==="knob"){GEO.drag.ka=Math.atan2(e.clientY-g.py,e.clientX-g.px);GEO.drag.th0=g.th;GEO.drag.prevTh=g.th}
+  geoRender()},true);
+document.addEventListener("pointermove",function(e){var D=GEO.drag;if(!D||e.pointerId!==D.id)return;e.preventDefault();var g=D.g,dx=e.clientX-D.x,dy=e.clientY-D.y;
+  if(D.part==="body"){g.x=D.gx+dx;g.y=D.gy+dy}
+  else if(D.part==="rot"){g.rot=D.rot+(Math.atan2(e.clientY-g.y,e.clientX-g.x)-D.a0)}
+  else if(D.part==="pivot"){g.px=D.px+dx;g.py=D.py+dy}
+  else if(D.part==="pencil"||D.part==="knob"){var vx=e.clientX-g.px,vy=e.clientY-g.py,th;
+    if(D.part==="knob")th=D.th0+(Math.atan2(vy,vx)-D.ka);else th=Math.atan2(vy,vx);
+    if(D.part==="pencil"&&!g.draw){g.r=Math.max(.4*GEO.pxcm,Math.hypot(vx,vy));g.th=th}
+    else if(g.draw&&D.o){var del=th-D.prevTh;while(del>Math.PI)del-=2*Math.PI;while(del<-Math.PI)del+=2*Math.PI;var steps=Math.max(1,Math.ceil(Math.abs(del)/(Math.PI/90)));
+      for(var st=1;st<=steps;st++){var tt=D.prevTh+del*st/steps;D.pts.push([g.px+g.r*Math.cos(tt),g.py+g.r*Math.sin(tt)])}
+      D.prevTh=D.prevTh+del;g.th=D.prevTh;geoRedrawStroke(D.i,D.o,D.pts);erDraw(D.i)}
+    else g.th=th}
+  geoRender()},true);
+["pointerup","pointercancel"].forEach(function(t){document.addEventListener(t,function(e){geoTip(0,0,null);var D=GEO.drag;if(!D||e.pointerId!==D.id)return;GEO.drag=null;if(D.o){try{draw(D.i);save();upd()}catch(_){}}geoRender()},true)});
+/* popup + button */
+(function(){var gb=document.createElement("button");gb.id="geoBtn";gb.type="button"; /* kept off the tool bar: open it from the "…" menu */
+  ICON.geo='<path d="M3 18a9 9 0 0 1 18 0z"/><path d="M12 18v-3M6.2 15.2l1.6-1.4M17.8 15.2l-1.6-1.4"/><path d="M3 21h18"/>';setIcon(gb,"geo","Geometry tools — ruler, protractor, set squares, compass");
+  var pop=document.createElement("div");pop.id="geoPop";pop.style.cssText="position:fixed;z-index:21;display:none;flex-direction:column;gap:8px;padding:12px;background:#1b1d23;border:1px solid #2c2f37;border-radius:16px;box-shadow:0 8px 28px rgba(0,0,0,.45);color:#e8eaee;font:600 14px system-ui,sans-serif;width:min(340px,calc(100vw - 16px));left:50%;transform:translateX(-50%)";
+  var items=[["ruler","📏  Ruler (scale) — cm / mm"],["protractor","📐  Protractor (chada) — 0–180°"],["sq45","◢  Set square 45°–45°–90°"],["sq30","◿  Set square 30°–60°–90°"],["compass","⌖  Compass — exact radius"]];
+  var h='<div style="font-size:12px;opacity:.7;font-weight:600">Tap to put on the slide · tap again to remove</div>';
+  pop.innerHTML=h;items.forEach(function(it){var b=document.createElement("button");b.type="button";b.dataset.k=it[0];b.textContent=it[1];b.style.cssText="text-align:left;font:inherit;padding:11px 12px;border-radius:11px;border:1px solid #2c2f37;background:#23262e;color:#e8eaee;cursor:pointer";b.onclick=function(ev){ev.stopPropagation();geoAdd(it[0]);sync()};pop.appendChild(b)});
+  var cal=document.createElement("div");cal.style.cssText="display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid #2c2f37;padding-top:10px;font-size:13px";
+  cal.innerHTML='<span>Real size — screen</span><input id="geoIn" type="number" min="5" max="200" step="1" inputmode="decimal" placeholder="inch" style="width:64px;padding:5px;border-radius:8px;border:1px solid #4b5563;background:#111827;color:#fff;font:inherit;text-align:center"><span>inch</span><button id="geoSet" type="button" style="font:inherit;padding:6px 12px;border-radius:9px;border:0;background:#d4ff3a;color:#101114;cursor:pointer">Set</button><span id="geoPx" style="opacity:.7;font-size:12px;width:100%"></span>';
+  pop.appendChild(cal);var clr=document.createElement("button");clr.type="button";clr.textContent="Remove all instruments";clr.style.cssText="font:inherit;padding:9px;border-radius:10px;border:0;background:#3a2328;color:#ffb0b0;cursor:pointer";clr.onclick=function(ev){ev.stopPropagation();GEO.list=[];geoRender();sync()};pop.appendChild(clr);
+  document.body.appendChild(pop);GEO.pop=pop;
+  function sync(){pop.querySelectorAll("button[data-k]").forEach(function(b){var on=GEO.list.some(function(g){return g.kind===b.dataset.k});b.style.background=on?"#d4ff3a":"#23262e";b.style.color=on?"#101114":"#e8eaee"});$("geoPx").textContent="1 cm on screen = "+GEO.pxcm.toFixed(1)+" px  (enter your screen size once so 1 cm = real 1 cm)";var inch=Math.hypot(screen.width,screen.height)/GEO.pxcm/2.54;$("geoIn").placeholder=inch.toFixed(0)}
+  pop.querySelector("#geoSet").onclick=function(ev){ev.stopPropagation();var v=parseFloat($("geoIn").value);if(!(v>3))return;var pxcm=Math.hypot(screen.width,screen.height)/(v*2.54);GEO.pxcm=pxcm;try{localStorage.setItem("insPxCm",String(pxcm))}catch(_){}geoRebuildAll();sync();toast("Real size set: 1 cm = "+pxcm.toFixed(1)+" px")};
+  function showGeoPop(anchor,toggle){var open=pop.style.display==="flex";if(open&&toggle){pop.style.display="none";return}pop.style.display="flex";sync();var r=anchor.getBoundingClientRect();pop.style.maxHeight="calc(100vh - 90px)";pop.style.overflow="auto";if(r.top>innerHeight/2){pop.style.top="auto";pop.style.bottom=(innerHeight-r.top+8)+"px"}else{pop.style.bottom="auto";pop.style.top=(r.bottom+8)+"px"}}
+  gb.onclick=function(e){e.stopPropagation();showGeoPop(gb,true)};
+  /* also available from the "…" menu */
+  var mb=document.createElement("button");mb.type="button";mb.style.fontWeight="700";mb.textContent="📐 Geometry tools";mb.onclick=function(e){e.stopPropagation();morePop.style.display="none";showGeoPop($("moreBtn"),false)};morePop.appendChild(mb);
+  document.addEventListener("pointerdown",function(e){if(pop.style.display==="flex"&&!pop.contains(e.target)&&!gb.contains(e.target)&&!(e.target.closest&&e.target.closest("#morePop")))pop.style.display="none"},true);
+  var svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("id","geoSvg");svg.style.cssText="position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:14;overflow:visible";document.body.appendChild(svg);GEO.svg=svg;
+  window.addEventListener("resize",function(){if(GEO.list.length)geoRebuildAll()})})();
 clockTick();setInterval(clockTick,1000);
 (function(){var b=document.createElement("button");b.type="button";b.style.cssText="font-weight:700";
   function lab(){b.textContent="🕒 Clock: "+({"12":"02:48","12p":"02:48 PM","24":"14:48","off":"Off"})[clockMode]+" (BD time)"}lab();
@@ -1786,12 +1952,19 @@ function smoothFinal(P,passes){ /* Taubin (shrink-free) smoothing: removes jitte
   var A=new Array(n);for(i=0;i<n;i++)A[i]=[P[i][0],P[i][1]];
   for(ps=0;ps<passes;ps++){lap(A,Q,.5);lap(Q,A,-.53)}
   for(i=1;i<n-1;i++){P[i][0]=A[i][0];P[i][1]=A[i][1]}}
+function penPush(d,o,i,pg,cv,evs,minD){var ts0=d.rawTs||0,ctx=els[i].ctx;evs.forEach(function(ce){if(ce.timeStamp<=ts0)return;var q0=pt(cv,pg,ce),q=o.stamp?q0:stabPt(d,q0,ce.timeStamp,minD/1.2),ll=o.p[o.p.length-1];d.rq=q0;if(Math.hypot(q[0]-ll[0],q[1]-ll[1])<minD)return;
+    var w=o.hl?o.w:o.w*(ce.pointerType==="pen"&&ce.pressure?.4+ce.pressure*1.2:1);d.rw=w;o.p.push([q[0],q[1],w]);if(!(o.hl||o.stamp))smoothTail(ctx,o)})}
+/* redraw only the little rectangle around one stroke (not the whole page): no hitch when the next stroke starts */
+function redrawRegion(i,x0,y0,x1,y1){var e=els[i],pg=cur.pages[i];if(!e||e.off)return;var sc=e.sc||1,c=e.ctx;x0=Math.floor(x0*sc)/sc;y0=Math.floor(y0*sc)/sc;x1=Math.ceil(x1*sc)/sc;y1=Math.ceil(y1*sc)/sc;
+  c.save();c.beginPath();c.rect(x0,y0,x1-x0,y1-y0);c.clip();c.clearRect(x0,y0,x1-x0,y1-y0);HL_ON=true;
+  pg.objs.forEach(function(o){if(o===editObj)return;var b=aabb(o);if(b[2]+12<x0||b[0]-12>x1||b[3]+12<y0||b[1]-12>y1)return;drawObj(c,o)});HL_ON=false;c.restore()}
+function strokeBox(P){var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;P.forEach(function(q){if(q[0]<x0)x0=q[0];if(q[0]>x1)x1=q[0];if(q[1]<y0)y0=q[1];if(q[1]>y1)y1=q[1]});return[x0,y0,x1,y1]}
 function finishStroke(d){var o=d.o,P=o.p;
   if(d.rq){var L=P[P.length-1];if(Math.hypot(d.rq[0]-L[0],d.rq[1]-L[1])>.3)P.push([d.rq[0],d.rq[1],d.rw||L[2]])}
   var passes=SMFIN;
   if(passes>0&&P.length>7){var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;P.forEach(function(q){if(q[0]<x0)x0=q[0];if(q[0]>x1)x1=q[0];if(q[1]<y0)y0=q[1];if(q[1]>y1)y1=q[1]});
     var kk=W/(els[d.i].cv.getBoundingClientRect().width||W);if(Math.max(x1-x0,y1-y0)/kk<90)passes=Math.min(passes,1)} /* small letters: only a light touch */
-  if(passes>0&&P.length>7&&!longSeg(P)){smoothFinal(P,passes);draw(d.i)}
+  if(passes>0&&P.length>7&&!longSeg(P)){var bb0=strokeBox(P);smoothFinal(P,passes);if(o.hl){draw(d.i)}else{var bb1=strokeBox(P),pad=P.reduce(function(m,q){return Math.max(m,q[2]||0)},0)+8,rx0=Math.min(bb0[0],bb1[0])-pad,ry0=Math.min(bb0[1],bb1[1])-pad,rx1=Math.max(bb0[2],bb1[2])+pad,ry1=Math.max(bb0[3],bb1[3])+pad;redrawRegion(d.i,Math.max(0,rx0),Math.max(0,ry0),Math.min(W,rx1),Math.min(cur.pages[d.i].h,ry1))}}
   else if(!o.hl){smoothEnd(els[d.i].ctx,o)}else draw(d.i)}
 (function(){var w=document.createElement("label");w.style.cssText="display:flex;flex-direction:column;gap:4px;font-size:12px";
   w.innerHTML='<span>Stroke smoothing</span><select id="smSel"><option value="off">Off (raw)</option><option value="normal">Normal</option><option value="strong">Strong (smooth)</option><option value="max">Max (very smooth)</option></select>';
@@ -2081,7 +2254,7 @@ document.querySelectorAll("[data-tool]").forEach(function(b){b.addEventListener(
 $("size").addEventListener("input",ppPrev);
 var lastT=null,_s2=setTool;
 setTool=function(t){if(t!=="pen"){stampOn=false;brushOn=false}_s2(t);
-  if(t!==lastT)dt.classList.remove("pp-min");lastT=t;if(t==="shape")dt.classList.add("pp-min"); /* shape colour+size live in the shape picker, no second panel */
+  if(t!==lastT)dt.classList.remove("pp-min");lastT=t;if(t==="shape"||t==="pen"||t==="hl")dt.classList.add("pp-min"); /* colour/size panel never pops up by itself: tap the pen / highlighter button again to open it */
   var stm=(t==="pen"&&stampOn);ttl.textContent=stm?"Stamp pen":((t==="pen"&&brushOn)?"Chinese brush":(TT[t]||""));sg.style.display=stm?"grid":"none";if(stm)cEl.style.setProperty("display","none","important");else cEl.style.removeProperty("display");xb.style.display="";
   tray.style.display=(t==="pen")?"":"none";
   for(var k in tb)tb[k].classList.toggle("on",k==="stamp"?stm:(k==="brush"?(t==="pen"&&brushOn):(k===t&&!(k==="pen"&&(stampOn||brushOn)))));
