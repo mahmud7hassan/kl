@@ -1004,15 +1004,16 @@ function buildPage(pg,i){
     ap=i;endEdit();if(e.pointerType==="pen"){penSeen=true;lastPen=Date.now()}
     var wipe=false;if(e.pointerType!=="touch"&&handErase&&(tool==="pen"||tool==="hl"||tool==="er")&&Math.max(e.width||0,e.height||0)>=Math.max(PALM_PX,40))wipe=true;if(!wipe&&e.pointerType==="touch"){
       var ptl=(tool==="pen"||tool==="hl"||tool==="er");if(handErase&&ptl)PALMW[e.pointerId]={x:e.clientX,y:e.clientY,big:palmBig(e)};
+      if(ptl&&drag&&drag.m==="pen"&&drag.pt==="touch"&&drag.pid!==e.pointerId&&!palmBig(e)&&touchN()<3)up(null); /* fast writing: next contact arrived before the last lift */
       if(drag&&drag.pid!=null&&drag.pid!==e.pointerId){
-        if(handErase&&ptl&&drag.m==="pen"&&drag.i===i&&drag.pt==="touch"&&touchN()>=2){
+        if(handErase&&ptl&&drag.m==="pen"&&drag.i===i&&drag.pt==="touch"&&touchN()>=3){
           var po=drag.o,pix=pg.objs.lastIndexOf(po);if(pix>-1&&po.p.length<60)pg.objs.splice(pix,1);
           var pp=pt(cv,pg,e),wr1=handR(e,cv),pid1=drag.pid;drag={m:"er",i:i,last:pp,r:wr1,hand:true,pid:pid1,pt:"touch"};
           erase(pg,pp,i,wr1);erShow(e.clientX,e.clientY,wr1,cv,true);draw(i)}
-        else if(handErase&&ptl&&drag.m==="pen"&&drag.pt==="pen"&&drag.i===i&&!drag.palm)drag.palm={id:e.pointerId,x:e.clientX,y:e.clientY,pr:drag.rq?[drag.rq[0],drag.rq[1]]:null,big:(TOUCH_ALL||palmBig(e)||touchN()>=2)};
+        else if(handErase&&ptl&&drag.m==="pen"&&drag.pt==="pen"&&drag.i===i&&!drag.palm)drag.palm={id:e.pointerId,x:e.clientX,y:e.clientY,pr:drag.rq?[drag.rq[0],drag.rq[1]]:null,big:(TOUCH_ALL||palmBig(e)||touchN()>=3)};
         return}
       if(penSeen){if(handErase&&ptl&&!PEN_DOWN&&Date.now()-PEN_UP_T>150)wipe=true;else if(!ptl&&Date.now()-lastPen>500){}else return}
-      else if(handErase&&ptl&&(TOUCH_ALL||palmBig(e)||touchN()>=2))wipe=true;
+      else if(handErase&&ptl&&(TOUCH_ALL||palmBig(e)||touchN()>=3))wipe=true;
       if(!wipe)fingerNote(e)}
     e.preventDefault();cv.setPointerCapture(e.pointerId);var p=pt(cv,pg,e),size=+$("size").value;
     if(wipe){var wr=handR(e,cv);snap(i);drag={m:"er",i:i,last:p,r:wr,hand:true};erase(pg,p,i,wr);erShow(e.clientX,e.clientY,wr,cv,true);return}
@@ -1036,7 +1037,7 @@ function buildPage(pg,i){
   };
   cv.onpointerdown=function(e){if(els[i]&&els[i].off)alloc(i);var before=drag;pdown(e);if(drag&&drag!==before){drag.pid=e.pointerId;drag.pt=e.pointerType;}};
   cv.addEventListener("pointerrawupdate",function(e){var d=drag;if(!d||d.m!=="pen"||d.i!==i||d.pid!==e.pointerId||d.snapped)return;var o=d.o;if(!o||o.hl||o.brush||o.stamp)return;
-    if(handErase&&((e.pointerType==="touch"&&Math.max(e.width||0,e.height||0)>=palmLimit()*1.3)||o.p.length<60)&&((e.pointerType==="touch"&&(palmBig(e)||touchN()>=2))||(e.pointerType!=="touch"&&Math.max(e.width||0,e.height||0)>=Math.max(PALM_PX,40))))return;
+    if(handErase&&((e.pointerType==="touch"&&Math.max(e.width||0,e.height||0)>=palmLimit()*1.3)||o.p.length<60)&&((e.pointerType==="touch"&&(palmBig(e)||touchN()>=3))||(e.pointerType!=="touch"&&Math.max(e.width||0,e.height||0)>=Math.max(PALM_PX,40))))return;
     var evs=(e.getCoalescedEvents&&e.getCoalescedEvents())||[];if(!evs.length)evs=[e];if(d.minD==null)d.minD=Math.min(1.2,1.2*W/(cv.getBoundingClientRect().width||W));
     penPush(d,o,i,cur.pages[i],cv,evs,d.minD);wetTail(d,null);var mx=d.rawTs||0;evs.forEach(function(ce){if(ce.timeStamp>mx)mx=ce.timeStamp});d.rawTs=mx});
   cv.onpointermove=function(e){
@@ -1053,7 +1054,7 @@ function buildPage(pg,i){
       if(ERDIRTY){ERDIRTY=false;erRegion(i)}}
     else if(drag.m==="geo"){geoMove(e);return}
     else if(drag.m==="pen"){var o=drag.o,l=o.p[o.p.length-1];
-      if(handErase&&((e.pointerType==="touch"&&Math.max(e.width||0,e.height||0)>=palmLimit()*1.3)||o.p.length<60)&&((e.pointerType==="touch"&&(palmBig(e)||touchN()>=2))||(e.pointerType!=="touch"&&Math.max(e.width||0,e.height||0)>=Math.max(PALM_PX,40)))){var ix0=pg.objs.lastIndexOf(o);if(ix0>-1)pg.objs.splice(ix0,1);var wr0=handR(e,cv),pid0=drag.pid;drag={m:"er",i:i,last:p,r:wr0,hand:true,pid:pid0,pt:"touch"};erase(pg,p,i,wr0);erShow(e.clientX,e.clientY,wr0,cv,true);draw(i);return}
+      if(handErase&&((e.pointerType==="touch"&&Math.max(e.width||0,e.height||0)>=palmLimit()*1.3)||o.p.length<60)&&((e.pointerType==="touch"&&(palmBig(e)||touchN()>=3))||(e.pointerType!=="touch"&&Math.max(e.width||0,e.height||0)>=Math.max(PALM_PX,40)))){var ix0=pg.objs.lastIndexOf(o);if(ix0>-1)pg.objs.splice(ix0,1);var wr0=handR(e,cv),pid0=drag.pid;drag={m:"er",i:i,last:p,r:wr0,hand:true,pid:pid0,pt:"touch"};erase(pg,p,i,wr0);erShow(e.clientX,e.clientY,wr0,cv,true);draw(i);return}
       if(drag.snapped)return;
       var minD=drag.minD!=null?drag.minD:(drag.minD=Math.min(1.2,1.2*W/(cv.getBoundingClientRect().width||W)));
       if(o.brush&&Math.hypot(p[0]-l[0],p[1]-l[1])<minD)return;
@@ -1732,14 +1733,14 @@ function palmLate(e,i,pg,cv){var w=PALMW[e.pointerId];if(!w)return;if(palmBig(e)
 document.addEventListener("pointermove",function(e){if(e.pointerType==="pen"&&e.buttons===0&&PEN_DOWN&&!drag){PEN_DOWN=false;PEN_UP_T=Date.now()}},true);
 var FSZ=[],TCH={},TOUCH_ALL=false,PEN_DOWN=false,PEN_UP_T=0;try{TOUCH_ALL=localStorage.getItem("touchAll")==="1"}catch(_){}
 function fingerNote(e){var d=Math.max(e.width||0,e.height||0);if(d>1&&d<PALM_PX){FSZ.push(d);if(FSZ.length>15)FSZ.shift()}}
-function palmLimit(){if(CALIB||FSZ.length<3)return PALM_PX;var a=FSZ.slice().sort(function(x,y){return x-y}),m=a[a.length>>1];return Math.min(PALM_PX,Math.max(18,Math.round(m*1.7)))}
-function palmBig(e){var w=e.width||0,h=e.height||0,d=Math.max(w,h),mn=Math.min(w,h);if(d>1&&d>=palmLimit())return true;return d>=Math.max(20,palmLimit()*.55)&&mn>0&&d/mn>=2.2}
+function palmLimit(){if(CALIB||FSZ.length<3)return PALM_PX;var a=FSZ.slice().sort(function(x,y){return x-y}),m=a[a.length>>1];return Math.min(PALM_PX,Math.max(36,Math.round(m*1.7)))}
+function palmBig(e){var w=e.width||0,h=e.height||0,d=Math.max(w,h),mn=Math.min(w,h);if(d>1&&d>=palmLimit())return true;return d>=palmLimit()*.85&&mn>0&&d/mn>=2.2}
 function touchN(){var n=0,t=Date.now();for(var k in TCH){if(t-TCH[k]>6000)delete TCH[k];else n++}return n}
 document.addEventListener("pointerdown",function(e){if(e.pointerType==="touch")TCH[e.pointerId]=Date.now();if(e.pointerType==="pen")PEN_DOWN=true},true);
 ["pointerup","pointercancel"].forEach(function(n){document.addEventListener(n,function(e){if(e.pointerType==="pen"){PEN_DOWN=false;PEN_UP_T=Date.now()}},true)});
 ["pointerup","pointercancel"].forEach(function(n){document.addEventListener(n,function(e){delete TCH[e.pointerId];delete PALMW[e.pointerId]},true)});
 /* nothing chosen yet: 22 mm of contact on a 72 inch board counts as a hand, whatever the display scaling is */
-try{var ppv=+localStorage.getItem("palmPx");if(ppv>=8&&ppv<=400)PALM_PX=ppv;else if(Math.max(screen.width,screen.height)>=1200)PALM_PX=Math.max(18,Math.min(48,Math.round(22*Math.hypot(screen.width,screen.height)/(72*25.4))))}catch(_){}
+try{var ppv=+localStorage.getItem("palmPx");if(ppv>=8&&ppv<=400)PALM_PX=ppv;else if(Math.max(screen.width,screen.height)>=1200)PALM_PX=Math.max(40,Math.min(64,Math.round(22*Math.hypot(screen.width,screen.height)/(72*25.4))))}catch(_){}
 var pw=document.createElement("label");pw.style.cssText="display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:13px";
 pw.innerHTML='<span>Palm size to erase<br><small id="tchSz" style="color:#9aa0ab">Last touch: –</small></span><select id="palmSel"><option value="30">Small (sensitive)</option><option value="48">Normal</option><option value="70">Large palm only</option><option value="100">Very large (big screens)</option><option value="0">Any touch erases (write with stylus)</option></select>';
 hw.after(pw);$("palmSel").value=TOUCH_ALL?"0":String(PALM_PX);
@@ -2088,8 +2089,8 @@ clockTick();setInterval(clockTick,1000);
 
 /* ================= Stroke smoothing + touch inspector ================= */
 /* [lowest cut-off of the live filter in Hz, how many screen px the final pass may move a point] */
-var SMT={off:[0,0],normal:[5,1.2],strong:[3,2],max:[1.5,3.5]},SMODE="strong";
-try{var sm0=localStorage.getItem("smoothMode");if(SMT[sm0])SMODE=sm0}catch(_){}
+var SMT={off:[0,0],normal:[8,.7],strong:[3,2],max:[1.5,3.5]},SMODE="normal";
+try{var sm0=localStorage.getItem("smoothMode2");if(SMT[sm0])SMODE=sm0}catch(_){}
 SMTAU=SMT[SMODE][0];SMFIN=SMT[SMODE][1];
 function stabPt(d,q,t,kk){ /* One-Euro filter: steady when the hand is slow, no lag when it is fast */
   if(!SMTAU||d.fx==null){d.fx=q[0];d.fy=q[1];d.ft=t;d.pqx=q[0];d.pqy=q[1];d.vx=0;d.vy=0;return[q[0],q[1]]}
@@ -2144,7 +2145,7 @@ function finishStroke(d){var o=d.o,P=o.p;
 (function(){var w=document.createElement("label");w.style.cssText="display:flex;flex-direction:column;gap:4px;font-size:12px";
   w.innerHTML='<span>Stroke smoothing</span><select id="smSel"><option value="off">Off (raw)</option><option value="normal">Normal</option><option value="strong">Strong (smooth)</option><option value="max">Max (very smooth)</option></select>';
   morePop.appendChild(w);var q=w.querySelector("select");q.value=SMODE;
-  q.onchange=function(){SMODE=this.value;SMTAU=SMT[SMODE][0];SMFIN=SMT[SMODE][1];try{localStorage.setItem("smoothMode",SMODE)}catch(_){}toast("Smoothing: "+this.options[this.selectedIndex].text)}})();
+  q.onchange=function(){SMODE=this.value;SMTAU=SMT[SMODE][0];SMFIN=SMT[SMODE][1];try{localStorage.setItem("smoothMode2",SMODE)}catch(_){}toast("Smoothing: "+this.options[this.selectedIndex].text)}})();
 
 /* live touch inspector: shows what the screen really sends (type, contact size, fingers) */
 var tiEl=null,tiOn=false,tiLog=[],tiT=0;
